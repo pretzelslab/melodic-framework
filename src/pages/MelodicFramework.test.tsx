@@ -1,0 +1,81 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { db } from "@/lib/supabase";
+import { adminCall, adminLogin } from "@/lib/adminApi";
+import MelodicFramework from "./MelodicFramework";
+
+vi.mock("@/lib/supabase", () => ({ db: { from: vi.fn() } }));
+vi.mock("@/lib/adminApi", () => ({ adminCall: vi.fn(), adminLogin: vi.fn(), adminLogout: vi.fn() }));
+
+const insert = vi.fn();
+function builder(data: unknown[] = []) {
+  const b: Record<string, unknown> = {
+    select: vi.fn(() => b),
+    eq: vi.fn(() => b),
+    insert,
+    then: (resolve: (v: { data: unknown[] }) => void) => resolve({ data }),
+  };
+  return b;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  insert.mockResolvedValue({ error: null });
+  (db.from as ReturnType<typeof vi.fn>).mockReturnValue(builder());
+  (adminCall as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false, error: "login-required" });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ items: [] }) })));
+  (globalThis as any).IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+});
+
+describe("MelodicFramework (standalone)", () => {
+  it("renders without portfolio gate and links back to the portfolio", () => {
+    render(<MelodicFramework />);
+    expect(screen.getByRole("heading", { name: "Melodic Framework" })).toBeInTheDocument();
+    expect(screen.getByText(/Back to Portfolio/).closest("a")).toHaveAttribute("href", expect.stringContaining("preetibuilds"));
+    expect(screen.getAllByText("Admin")).toHaveLength(1); // single admin entry point
+  });
+
+  it("title lookup suggests a raaga and 'Use' selects it", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "Kahe Tarse Naina" } });
+    const panel = await screen.findByTestId("raaga-suggestions");
+    expect(panel).toHaveTextContent("Yaman");
+    fireEvent.click(screen.getAllByRole("button", { name: "Use" })[0]);
+    expect((screen.getByDisplayValue(/Yaman/) as HTMLSelectElement).value).toBe("yaman");
+  });
+
+  it("can submit with 'I don't know the raaga'; insert error is shown, not swallowed", async () => {
+    insert.mockResolvedValueOnce({ error: { message: "rls" } });
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "unknown" } });
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "Some New Song" } });
+    fireEvent.change(screen.getByPlaceholderText(/Lata Mangeshkar/), { target: { value: "Singer" } });
+    fireEvent.click(screen.getByRole("button", { name: /review queue/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn't save/);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ raaga_id: "unknown", status: "pending" }));
+    fireEvent.click(screen.getByRole("button", { name: /review queue/ }));
+    expect(await screen.findByText(/Admin will identify the raaga/)).toBeInTheDocument();
+  });
+
+  it("admin login uses the Melodic password endpoint", async () => {
+    (adminLogin as ReturnType<typeof vi.fn>).mockResolvedValue("ok");
+    (adminCall as ReturnType<typeof vi.fn>).mockImplementation(async (b: { action: string }) =>
+      b.action === "songs.pending" ? { ok: true, data: [] } : { ok: false, error: "login-required" });
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Admin"));
+    fireEvent.change(screen.getByLabelText("Admin password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await waitFor(() => expect(screen.getByText(/Admin · Song Requests/)).toBeInTheDocument());
+    expect(adminLogin).toHaveBeenCalledWith("pw");
+  });
+
+  it("raaga card shows grammar and related songs", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Yaman"));
+    expect(screen.getByTestId("grammar-panel")).toHaveTextContent("Kalyan");
+    fireEvent.click(screen.getAllByText(/Related songs/)[0]);
+    expect(screen.getByTestId("related-strip").textContent).toMatch(/similar scale|Also in/);
+  });
+});
