@@ -59,6 +59,17 @@ describe("MelodicFramework (standalone)", () => {
     expect(await screen.findByText(/Admin will identify the raaga/)).toBeInTheDocument();
   });
 
+  it("singer is optional: blank is saved as 'Unknown singer'", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "yaman" } });
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "Some New Song" } });
+    const add = screen.getByRole("button", { name: /^Add to Yaman/ });
+    expect(add).not.toBeDisabled();
+    fireEvent.click(add);
+    await waitFor(() => expect(insert).toHaveBeenCalledWith(expect.objectContaining({ singer: "Unknown singer" })));
+  });
+
   it("admin login uses the Melodic password endpoint", async () => {
     (adminLogin as ReturnType<typeof vi.fn>).mockResolvedValue("ok");
     (adminCall as ReturnType<typeof vi.fn>).mockImplementation(async (b: { action: string }) =>

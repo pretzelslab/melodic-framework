@@ -258,6 +258,9 @@ function SongRow({
   );
 }
 
+/** Stored when the visitor doesn't know the singer (singer column is NOT NULL). */
+export const UNKNOWN_SINGER = "Unknown singer";
+
 // ── Flatten all songs from DEMO_RAAGAS for autosuggest ────────────────────────
 const ALL_KNOWN_SONGS: Array<{ song: Song; raagaId: string; raagaName: string }> =
   DEMO_RAAGAS.flatMap(r => r.songs.map(s => ({ song: s, raagaId: r.id, raagaName: r.name })));
@@ -431,24 +434,26 @@ function AddSongForm({
   }
 
   async function handleAdd() {
-    if (!raaagaId || !title || !singer) return;
+    if (!raaagaId || !title) return;
+    // Singer is optional; the table column is NOT NULL, so blank is stored as UNKNOWN_SINGER.
+    const singerValue = singer.trim() || UNKNOWN_SINGER;
     setSubmitting(true);
     const song: Song = {
       id: `${raaagaId}-extra-${Date.now()}`,
       title,
-      singer,
+      singer: singerValue,
       movie: movie || undefined,
       composer,
       genre,
       youtubeId: pickedVideo?.videoId,
-      youtubeQuery: [title, singer, movie].filter(Boolean).join(" "),
+      youtubeQuery: [title, singer.trim(), movie].filter(Boolean).join(" "),
     };
     // Save to Supabase as pending (admin review)
     setSubmitError(null);
     const { error: insertError } = await db.from("melodic_song_requests").insert({
       raaga_id: raaagaId,
       title,
-      singer,
+      singer: singerValue,
       movie: movie || null,
       composer,
       genre,
@@ -468,7 +473,7 @@ function AddSongForm({
     setTimeout(() => { onCancel(); }, 2500);
   }
 
-  const canAdd = raaagaId && title.trim() && singer.trim();
+  const canAdd = raaagaId && title.trim();
 
   if (submitted) {
     return (
@@ -631,11 +636,11 @@ function AddSongForm({
       <div className="grid grid-cols-2 gap-2">
         {/* Singer */}
         <div className="relative">
-          <label className="text-[10px] font-mono text-muted-foreground/60 uppercase tracking-wide block mb-1">Singer *</label>
+          <label className="text-[10px] font-mono text-muted-foreground/60 uppercase tracking-wide block mb-1">Singer (optional)</label>
           <input value={singer} onChange={e => setSinger(e.target.value)}
             onFocus={() => setActiveSuggest("singer")}
             onBlur={() => setTimeout(() => setActiveSuggest(null), 150)}
-            placeholder="e.g. Lata Mangeshkar"
+            placeholder="e.g. Lata Mangeshkar, or leave blank"
             className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none focus:border-violet-400" />
           {activeSuggest === "singer" && singerSuggestions.length > 0 && (
             <div className="absolute z-20 top-full left-0 right-0 mt-0.5 bg-background border border-violet-400/30 rounded-lg shadow-md overflow-hidden">
