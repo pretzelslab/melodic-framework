@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
+import { CURATED_SONGS, SOURCES } from "@/data/songIndex";
 import { motion } from "framer-motion";
 import { ArrowLeft, Music, Search, Play, BookOpen, ChevronDown, ChevronUp, Plus, Loader2, RefreshCw, Shield, Sparkles, ListMusic, ExternalLink } from "lucide-react";
 import { db } from "@/lib/supabase";
@@ -267,12 +268,14 @@ export function buildSongIndex(extraSongs: Record<string, Song[]>): IndexedSong[
     ...ALL_KNOWN_SONGS.map(({ song, raagaId }) => ({ title: song.title, movie: song.movie, singer: song.singer, raagaId, source: "library" as const })),
     ...Object.entries(extraSongs).flatMap(([raagaId, songs]) =>
       songs.map(s => ({ title: s.title, movie: s.movie, singer: s.singer, raagaId, source: "approved" as const }))),
+    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
   ];
 }
 
 const SOURCE_LABEL: Record<RaagaSuggestion["source"], string> = {
   library: "from the library",
   approved: "from approved songs",
+  curated: "from a public song list",
   ai: "AI guess · unverified",
 };
 
@@ -595,6 +598,9 @@ function AddSongForm({
                   <span className="text-muted-foreground">
                     · {Math.round(sg.confidence * 100)}% · {SOURCE_LABEL[sg.source]}
                     {sg.source !== "ai" && normalizeForDisplay(sg.matchedTitle, title) ? ` (“${sg.matchedTitle}”)` : ""}
+                    {sg.sourceUrl && (
+                      <> · <a href={sg.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">source</a></>
+                    )}
                   </span>
                   {sg.reason && <span className="block text-[10px] text-muted-foreground/80">{sg.reason}</span>}
                 </p>

@@ -92,7 +92,8 @@ Phases 1–2 need no schema change; the existing table is reused as is.
 - Tests: `src/lib/*.test.ts`, `api/session.test.ts`, `src/pages/MelodicFramework.test.tsx`.
 
 ### Phase 1 — open items
-- The 80% title-lookup criterion can't be met with 28 library songs. Needs the curated index (public song-raaga lists with per-row source) — next step.
+- ~~The 80% title-lookup criterion can't be met with 28 library songs.~~ Curated index added (Dec 2026): `src/data/songIndex.ts`, 184 film songs across 24 raagas, each row tied to a source (currently Wikipedia's "List of film songs based on ragas", retrieved 2026-12-02). Lookup labels these "from a public song list" with a source link. Rows are not expert-verified; songs the source lists under two raagas were dropped. Gaps: Ahir Bhairav, Jogiya, Multani, Puriya, Kafi have no curated rows yet.
+- 80% check: every curated title resolves to its own raaga (test). Still to measure: hit rate on real typed titles (spelling variants, partial titles) once approved songs accumulate.
 - Library has 1 song per raaga, so related songs lean on siblings and time of day until more songs are approved.
 
 ## Landscape (Nov 2026)

@@ -10,7 +10,9 @@ export interface IndexedSong {
   singer?: string;
   raagaId: string;
   /** Where the song→raaga pairing came from. */
-  source: "library" | "approved";
+  source: "library" | "approved" | "curated";
+  /** Public source for curated rows. */
+  sourceUrl?: string;
 }
 
 export interface RaagaSuggestion {
@@ -22,6 +24,7 @@ export interface RaagaSuggestion {
   /** AI suggestions are always unverified until an admin approves. */
   verified: boolean;
   reason?: string;
+  sourceUrl?: string;
 }
 
 /** Lowercase, strip accents/punctuation, collapse common romanisation variants. */
@@ -86,6 +89,7 @@ export function lookupRaagaByTitle(query: string, index: IndexedSong[], limit = 
         source: s.source,
         matchedTitle: s.title,
         verified: true,
+        sourceUrl: s.sourceUrl,
       });
     }
   }
