@@ -275,7 +275,7 @@ export function buildSongIndex(extraSongs: Record<string, Song[]>): IndexedSong[
         singer: s.singer === UNKNOWN_SINGER ? undefined : s.singer,
         composer: s.composer || undefined, genre: s.genre, raagaId, source: "approved" as const,
       }))),
-    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, genre: "Film" as const, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
+    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, composer: c.composer, genre: "Film" as const, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
   ];
 }
 
