@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Music, Search, Play, BookOpen, ChevronDown, ChevronUp, Plus, Loader2, RefreshCw, Shield, Sparkles, ListMusic, ExternalLink } from "lucide-react";
 import { db } from "@/lib/supabase";
 import { adminCall, adminLogin, adminLogout } from "@/lib/adminApi";
+import { votesFor, type JudgmentRecord } from "@/lib/judgmentVotes";
 import { DEMO_RAAGAS, UNKNOWN_RAAGA_ID, type Song, type RaagaWithGrammar as Raaga } from "@/data/raagas";
 import { GRAMMAR_REVIEWED } from "@/data/grammar";
 import { lookupRaagaByTitle, aiLookupRaaga, searchSongs, matchVideoTitle, singerFromChannel, type IndexedSong, type RaagaSuggestion } from "@/lib/titleLookup";
@@ -770,6 +771,8 @@ function AdminPanel({ raagas, onApprove, songIndex }: { raagas: Raaga[]; onAppro
   const [editRaaga, setEditRaaga] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [adminError, setAdminError] = useState<string | null>(null);
+  const [judgments, setJudgments] = useState<JudgmentRecord[] | null>(null);
+  const [votesError, setVotesError] = useState(false);
 
   // Pending queue + approve/reject go through api/admin.ts (owner cookie +
   // service-role key). Anon RLS only allows reading approved songs and
@@ -784,6 +787,10 @@ function AdminPanel({ raagas, onApprove, songIndex }: { raagas: Raaga[]; onAppro
     if (result.ok) { setRequests(result.data); setAdminError(null); }
     else { setRequests([]); reportAdminError(result.error); }
     setLoading(false);
+    // Community votes are advisory; a failure here never blocks moderation.
+    const votes = await adminCall<JudgmentRecord[]>({ action: "judgments.recent" });
+    setJudgments(votes.ok ? votes.data : []);
+    setVotesError(!votes.ok);
   }
 
   useEffect(() => { load(); }, []);
@@ -843,6 +850,41 @@ function AdminPanel({ raagas, onApprove, songIndex }: { raagas: Raaga[]; onAppro
             return r ? (
               <p className="text-[10px] text-violet-600">Title lookup: {r.name} · {Math.round(sg.confidence * 100)}% · {SOURCE_LABEL[sg.source]}</p>
             ) : null;
+          })()}
+          {(() => {
+            if (judgments === null && !votesError) return <p className="text-[10px] text-muted-foreground/60">Loading community votes…</p>;
+            const v = votesFor({ title: req.title, movie: req.movie }, judgments ?? []);
+            const nameOf = (id: string | null) => (id === null ? "Not sure" : raagas.find(x => x.id === id)?.name ?? id);
+            if (votesError) return <p className="text-[10px] text-muted-foreground">Community votes unavailable.</p>;
+            if (!v.total) return <p className="text-[10px] text-muted-foreground" data-testid={`votes-${req.id}`}>No community votes yet.</p>;
+            return (
+              <div className="text-[10px] space-y-1" data-testid={`votes-${req.id}`}>
+                <p className="text-muted-foreground">
+                  Community votes ({v.total}):{" "}
+                  {v.counts.map((c, i) => (
+                    <span key={String(c.raagaId)} title={Object.entries(c.byMethod).map(([m, n]) => `${m.replace("_", " ")}: ${n}`).join(", ")}>
+                      {i ? " · " : ""}<span className={c.raagaId === v.leader ? "font-semibold text-violet-600" : ""}>{nameOf(c.raagaId)} {c.total}</span>
+                    </span>
+                  ))}
+                </p>
+                {v.leader && (editRaaga[req.id] ?? req.raaga_id) !== v.leader && (
+                  <button onClick={() => setEditRaaga(prev => ({ ...prev, [req.id]: v.leader! }))}
+                    className="text-violet-600 hover:underline">Use top vote ({nameOf(v.leader)})</button>
+                )}
+                <details>
+                  <summary className="cursor-pointer text-muted-foreground/70">Latest judgments</summary>
+                  <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                    {v.recent.map((j, i) => (
+                      <li key={i}>
+                        {new Date(j.created_at).toLocaleDateString()} · {j.identify_method.replace("_", " ")} · picked {nameOf(j.chosen_raaga_id)}
+                        {j.submitted_raaga_id !== (j.chosen_raaga_id ?? "unknown") ? ` (submitted as ${nameOf(j.submitted_raaga_id === UNKNOWN_RAAGA_ID ? null : j.submitted_raaga_id)})` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+                <p className="text-muted-foreground/60">Votes guide review only; approval stays with you.</p>
+              </div>
+            );
           })()}
           {/* Raaga edit */}
           <div>

@@ -18,4 +18,10 @@ describe("toJudgmentRow", () => {
     expect(row.shortlist).toHaveLength(40);
     expect(row.chosen_raaga_id).toBeNull();
   });
+
+  it("records sargam picks with the typed notes inside filters", () => {
+    const row = toJudgmentRow({ ...base, method: "sargam", sargam: "S R G ".repeat(100) }, { title: "t", submittedRaagaId: "yaman" });
+    expect(row.identify_method).toBe("sargam");
+    expect(row.filters.sargam).toHaveLength(300);
+  });
 });

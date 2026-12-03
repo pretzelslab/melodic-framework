@@ -4,7 +4,8 @@ import { getAdminDb } from "./_lib/adminDb.js";
 import { isAdminRequest, json, sameOrigin } from "./_lib/session.js";
 
 // Melodic admin: moderate melodic_song_requests (existing table, shared
-// Supabase project). Gate: mf_admin cookie from /api/login.
+// Supabase project), and read melodic_judgments (Phase 3 votes; anon cannot
+// read that table). Gate: mf_admin cookie from /api/login.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RAAGA_ID_RE = /^[a-z0-9-]{1,64}$/i;
@@ -14,7 +15,8 @@ type AdminBody =
   | { action: "session" }
   | { action: "songs.pending" }
   | { action: "songs.approve"; id: string; raagaId: string }
-  | { action: "songs.reject"; id: string };
+  | { action: "songs.reject"; id: string }
+  | { action: "judgments.recent" };
 
 const badRequest = () => json({ ok: false, error: "bad-request" }, 400);
 const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
@@ -69,6 +71,17 @@ export default async function handler(req: Request): Promise<Response> {
       const { error } = await db.from("melodic_song_requests").update({ status: "rejected" }).eq("id", body.id);
       if (error) return dbError(body.action, error.message);
       return json({ ok: true });
+    }
+    case "judgments.recent": {
+      // Newest judgments, fact columns only; the client matches them to
+      // pending songs by title (no FK). Capped to keep the payload small.
+      const { data, error } = await db
+        .from("melodic_judgments")
+        .select("song_title, movie, identify_method, chosen_raaga_id, submitted_raaga_id, created_at")
+        .order("created_at", { ascending: false })
+        .limit(2000);
+      if (error) return dbError(body.action, error.message);
+      return json({ ok: true, data: data ?? [] });
     }
     default:
       return badRequest();

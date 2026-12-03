@@ -110,6 +110,16 @@ Phase 2 adds a separate insert-only table, `melodic_judgments` (`supabase/melodi
 - Not yet measured: "scale playback under 1 s to start" on a real phone (expected: first tap creates the AudioContext, notes start 50 ms later).
 - Judgments are written but not yet shown to admin; Phase 3 adds the admin view and aggregation.
 
+### Phase 3 — built (Dec 2026, branch `phase-3-sargam`)
+- Sargam entry: "I know the notes: type the sargam" in Help me find the raaga. Parser `src/lib/sargamParse.ts` (grammar notation or Sa/re/Ga/MA names; unreadable tokens are shown, not dropped). Matcher `src/lib/sargamMatch.ts` scores all 28 raagas: note fit 0.35, pakad phrase 0.30, up/down movement 0.20, vadi/samvadi 0.15. Shows top 3 with reasons; a same-scale twin (identical note set, e.g. Marwa/Puriya, Asavari/Jaunpuri/Darbari, Todi/Multani) is always shown with the pakad to listen for.
+- A sargam pick is saved as a judgment with `identify_method = 'sargam'`; the typed notes go in `filters.sargam` (≤300 chars). No SQL change.
+- Admin: each pending song shows community votes (by raaga, split by method on hover), the latest 5 judgments, and "Use top vote" to prefill the raaga. Votes never approve. API action `judgments.recent` (service role, newest 2000, fact columns only); matching by normalised title + movie in `src/lib/judgmentVotes.ts`.
+- Eval: synthetic set (84 noisy melodies from the grammar) top-1 0.71, top-3 0.95. It is partly circular, so it only checks wiring and noise tolerance.
+
+### Phase 3 — open items
+- Real accuracy is unproven until `src/data/sargamTestSet.ts` (30 cited songs) is filled by ear; the eval then enforces top-1 ≥ 70%, top-3 ≥ 90%.
+- Accuracy is capped by draft grammar (`GRAMMAR_REVIEWED = false`). Re-tune weights after the real set and the musician review.
+
 ## Landscape (Nov 2026)
 - Lookup: Amazing Ragas app (song ↔ raaga, 2000+ songs), karnatik.com (Carnatic), Ragas in Film Songs wiki.
 - Audio: Swarganga Raag Detector (beta), ChordNatic, RagaSense, Soham Raag Identifier.

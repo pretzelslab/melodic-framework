@@ -5,7 +5,8 @@ export type AdminAction =
   | { action: "session" }
   | { action: "songs.pending" }
   | { action: "songs.approve"; id: string; raagaId: string }
-  | { action: "songs.reject"; id: string };
+  | { action: "songs.reject"; id: string }
+  | { action: "judgments.recent" };
 
 export type AdminResult<T> =
   | { ok: true; data: T; error?: undefined }
