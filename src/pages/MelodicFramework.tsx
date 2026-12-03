@@ -322,7 +322,8 @@ function AddSongForm({
   const [aiSuggestion, setAiSuggestion] = useState<RaagaSuggestion | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [showIdentify, setShowIdentify] = useState(false);
+  const [showIdentify, setShowIdentify] = useState<false | "narrow" | "sargam">(false);
+  const [aiTried, setAiTried] = useState(false);
   const [judgment, setJudgment] = useState<IdentifyResult | null>(null);
 
   function handleIdentified(r: IdentifyResult) {
@@ -338,12 +339,13 @@ function AddSongForm({
     return local;
   }, [title, movie, songIndex]);
   const shownSuggestions = raagaSuggestions.length ? raagaSuggestions : aiSuggestion ? [aiSuggestion] : [];
-  useEffect(() => { setAiSuggestion(null); }, [title, movie]);
+  useEffect(() => { setAiSuggestion(null); setAiTried(false); }, [title, movie]);
 
   async function askAi() {
     setAiLoading(true);
     setAiSuggestion(await aiLookupRaaga(title, movie || undefined, raagas.map(r => r.id)));
     setAiLoading(false);
+    setAiTried(true);
   }
 
   // ── Field-level suggestion helper ────────────────────────────────────────
@@ -529,14 +531,14 @@ function AddSongForm({
             <p className="text-[10px] text-violet-600 mt-1">Picked by listening. Admin confirms before it goes live.</p>
           )}
           {(!raaagaId || raaagaId === UNKNOWN_RAAGA_ID) && !showIdentify && (
-            <button onClick={() => setShowIdentify(true)}
+            <button onClick={() => setShowIdentify("narrow")}
               className="mt-1.5 text-[11px] font-semibold text-violet-600 hover:text-violet-700 underline-offset-2 hover:underline">
               Help me find the raaga (listen and compare)
             </button>
           )}
           {showIdentify && (
             <div className="mt-2">
-              <IdentifyStepper raagas={raagas} songIndex={songIndex} songTitle={title}
+              <IdentifyStepper raagas={raagas} songIndex={songIndex} songTitle={title} initialStep={showIdentify || "narrow"}
                 onPick={handleIdentified} onClose={() => setShowIdentify(false)} />
             </div>
           )}
@@ -650,12 +652,27 @@ function AddSongForm({
             );
           })}
           {shownSuggestions.length === 0 && (
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-muted-foreground">Not in our library yet.</p>
-              <button onClick={askAi} disabled={aiLoading}
-                className="text-[10px] font-semibold text-violet-600 hover:text-violet-700 disabled:opacity-40 flex items-center gap-1 shrink-0">
-                {aiLoading && <Loader2 className="w-3 h-3 animate-spin" />} Ask AI (unverified)
-              </button>
+            <div className="space-y-1.5" data-testid="lookup-miss">
+              <p className="text-[11px] text-muted-foreground">Not in our list yet. Find it another way:</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button onClick={() => setShowIdentify("narrow")}
+                  className="text-[10px] font-semibold px-2 py-1 rounded bg-violet-600 text-white hover:bg-violet-700">
+                  Find by ear (listen and compare)
+                </button>
+                <button onClick={() => setShowIdentify("sargam")}
+                  className="text-[10px] font-semibold px-2 py-1 rounded border border-violet-400 text-violet-600 hover:bg-violet-500/10">
+                  I know the notes
+                </button>
+                {!aiTried && (
+                  <button onClick={askAi} disabled={aiLoading}
+                    className="text-[10px] text-muted-foreground hover:text-violet-600 disabled:opacity-40 flex items-center gap-1">
+                    {aiLoading && <Loader2 className="w-3 h-3 animate-spin" />} Ask AI (unverified)
+                  </button>
+                )}
+              </div>
+              {aiTried && !aiSuggestion && (
+                <p className="text-[10px] text-muted-foreground">AI lookup isn't available right now. Use one of the options above, or submit with "I don't know the raaga".</p>
+              )}
             </div>
           )}
           <p className="text-[10px] text-muted-foreground/60">Suggestions only. Admin confirms the raaga before it goes live.</p>

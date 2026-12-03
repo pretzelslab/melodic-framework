@@ -39,16 +39,19 @@ export default function IdentifyStepper({
   raagas,
   songIndex,
   songTitle,
+  initialStep = "narrow",
   onPick,
   onClose,
 }: {
   raagas: Raaga[];
   songIndex: IndexedSong[];
   songTitle?: string;
+  /** Open straight on "type the sargam" when the visitor chose it. */
+  initialStep?: "narrow" | "sargam";
   onPick: (result: IdentifyResult) => void;
   onClose: () => void;
 }) {
-  const [step, setStep] = useState<"narrow" | "compare" | "sargam">("narrow");
+  const [step, setStep] = useState<"narrow" | "compare" | "sargam">(initialStep);
   const [time, setTime] = useState<TimeBucket | null>(null);
   const [moods, setMoods] = useState<MoodTag[]>([]);
   const [showAll, setShowAll] = useState(false);

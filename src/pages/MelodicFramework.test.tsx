@@ -130,6 +130,17 @@ describe("MelodicFramework (standalone)", () => {
     expect((card.querySelector("select") as HTMLSelectElement).value).toBe("yaman");
   });
 
+  it("unknown title offers find-by-ear and notes; dead AI lookup says so", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "Zzqx Unknown Tune" } });
+    const miss = screen.getByTestId("lookup-miss");
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI/ }));
+    await waitFor(() => expect(miss).toHaveTextContent(/AI lookup isn't available/));
+    fireEvent.click(screen.getByRole("button", { name: "I know the notes" }));
+    expect(screen.getByTestId("sargam-step")).toBeInTheDocument();
+  });
+
   it("raaga card shows grammar and related songs", async () => {
     render(<MelodicFramework />);
     fireEvent.click(screen.getByText("Yaman"));
