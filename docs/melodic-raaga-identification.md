@@ -1,6 +1,6 @@
 # Melodic Framework: Raaga Identification & Related Songs
 
-Status: Phase 1 shipped (see "Phase status"). Originally item 10 ("Future enhancement") in the notes at the bottom of `supabase/melodic-songs.sql`; moved here from the preetibuilds repo with the app.
+Status: Phases 1 and 2 shipped (see "Phase status"). Originally item 10 ("Future enhancement") in the notes at the bottom of `supabase/melodic-songs.sql`; moved here from the preetibuilds repo with the app.
 
 ## Problem
 Visitors who do not know a song's raaga could not add it. Most visitors are novices: they cannot type sargam or recognise a raaga by ear.
@@ -65,7 +65,7 @@ Output top 3 with confidence and a "why" (matched phrases, missing / extra notes
 
 ## Data (Supabase `melodic_song_requests`)
 Add (phase 3): `identify_method text`, `input_swaras text`, `suggested_raaga_id text`, `confidence numeric`, `match_notes jsonb`.
-Phases 1–2 need no schema change; the existing table is reused as is.
+Phase 2 adds a separate insert-only table, `melodic_judgments` (`supabase/melodic-judgments.sql`): one row per listen-and-compare pick (song, chosen raaga or "not sure", submitted raaga, shortlist, filters, raagas played, Sa). These human judgments are the dataset that compounds (see the design doc). `melodic_song_requests` is unchanged.
 
 ## Acceptance criteria
 - Novice can add a song without knowing raaga (done).
@@ -95,6 +95,20 @@ Phases 1–2 need no schema change; the existing table is reused as is.
 - ~~The 80% title-lookup criterion can't be met with 28 library songs.~~ Curated index added (Dec 2026): `src/data/songIndex.ts`, 184 film songs across 24 raagas, each row tied to a source (currently Wikipedia's "List of film songs based on ragas", retrieved 2026-12-02). Lookup labels these "from a public song list" with a source link. Rows are not expert-verified; songs the source lists under two raagas were dropped. Gaps: Ahir Bhairav, Jogiya, Multani, Puriya, Kafi have no curated rows yet.
 - 80% check: every curated title resolves to its own raaga (test). Still to measure: hit rate on real typed titles (spelling variants, partial titles) once approved songs accumulate.
 - Library has 1 song per raaga, so related songs lean on siblings and time of day until more songs are approved.
+
+### Phase 2 — done (Dec 2026)
+- Add Song (any-raaga mode): "Help me find the raaga (listen and compare)" shows when no raaga is set or it is "I don't know". Opens `src/components/IdentifyStepper.tsx`:
+  - **Narrow** (optional): time of day (6 buckets) and feel (5 tags) → `src/lib/shortlist.ts` ranks raagas, max 6; never empty (falls back to all). "Skip" compares all 28.
+  - **Compare**: per raaga, ▶ Scale (aarohan, rest, avarohan) and ▶ Pakad (phrases with rests), aarohan notation, sibling hint with the pakad to listen for, up to 3 reference songs (`src/lib/referenceSongs.ts`: library first, then curated rows as YouTube search links, no API quota).
+  - **Pick**: "Sounds like this one" prefills the raaga picker; "Not sure" sets it to unknown. Admin approval unchanged.
+- Audio (`src/lib/swaraAudio.ts`, `src/lib/scalePlayer.ts`): plain Web Audio, no dependencies or audio files. Just intonation; Sa selectable C–B (octave 3), default C#; synthesised tanpura (first string Pa, or Ma / Ni when the raaga omits Pa); AudioContext created on first tap (mobile).
+- "Draft notation" notice shows while `GRAMMAR_REVIEWED = false`.
+- Judgments: saved on song submit (fire and forget; a failed save never blocks the submission) to `melodic_judgments`. **Run `supabase/melodic-judgments.sql` once**; until then saves fail silently (console warning only).
+- Tests: `src/lib/{swaraAudio,shortlist,referenceSongs,judgments}.test.ts`, `src/components/IdentifyStepper.test.tsx`, page test for pick → judgment insert. Every raaga's aarohan, avarohan and pakad are checked to be valid notation.
+
+### Phase 2 — open items
+- Not yet measured: "scale playback under 1 s to start" on a real phone (expected: first tap creates the AudioContext, notes start 50 ms later).
+- Judgments are written but not yet shown to admin; Phase 3 adds the admin view and aggregation.
 
 ## Landscape (Nov 2026)
 - Lookup: Amazing Ragas app (song ↔ raaga, 2000+ songs), karnatik.com (Carnatic), Ragas in Film Songs wiki.

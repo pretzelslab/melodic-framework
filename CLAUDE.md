@@ -6,4 +6,4 @@
 - No file deletions or renames without the user's approval.
 - Never modify pretzelslab/preetibuilds-33d6f6da. Give the user a patch instead.
 - Before presenting a change: `npm test` and `npm run build` green; remind the user to test locally.
-- Regression checklist: raaga grid + filters, Add Song (any raaga, inline, "I don't know"), title suggestion, related songs, admin login/approve/reject, mobile layout.
+- Regression checklist: raaga grid + filters, Add Song (any raaga, inline, "I don't know"), title suggestion, listen and compare (narrow, play scale/pakad with drone, pick, "Not sure"), related songs, admin login/approve/reject, mobile layout.
