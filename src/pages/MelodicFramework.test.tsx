@@ -107,6 +107,40 @@ describe("MelodicFramework (standalone)", () => {
     expect(adminLogin).toHaveBeenCalledWith("pw");
   });
 
+  it("admin sees community votes beside a pending song and can use the top vote", async () => {
+    (adminLogin as ReturnType<typeof vi.fn>).mockResolvedValue("ok");
+    const pending = [{ id: "11111111-1111-1111-1111-111111111111", raaga_id: "unknown", title: "Some Song", singer: "X", movie: "Film",
+      composer: null, genre: "film", youtube_id: null, status: "pending", created_at: "2026-12-01T00:00:00Z" }];
+    const jd = (chosen: string | null, method = "listen_compare") => ({ song_title: "some song", movie: "Film", identify_method: method,
+      chosen_raaga_id: chosen, submitted_raaga_id: "unknown", created_at: "2026-12-02T00:00:00Z" });
+    (adminCall as ReturnType<typeof vi.fn>).mockImplementation(async (b: { action: string }) =>
+      b.action === "songs.pending" ? { ok: true, data: pending }
+      : b.action === "judgments.recent" ? { ok: true, data: [jd("yaman"), jd("yaman", "sargam"), jd("bhupali"), jd(null)] }
+      : { ok: false, error: "login-required" });
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Admin"));
+    fireEvent.change(screen.getByLabelText("Admin password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await waitFor(() => expect(screen.getByTestId(`votes-${pending[0].id}`)).toHaveTextContent("Community votes (4)"));
+    const votes = screen.getByTestId(`votes-${pending[0].id}`);
+    expect(votes).toHaveTextContent("Yaman 2");
+    expect(votes).toHaveTextContent("Not sure 1");
+    fireEvent.click(screen.getByRole("button", { name: /Use top vote \(Yaman\)/ }));
+    const card = votes.closest("div.rounded-lg")!;
+    expect((card.querySelector("select") as HTMLSelectElement).value).toBe("yaman");
+  });
+
+  it("unknown title offers find-by-ear and notes; dead AI lookup says so", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "Zzqx Unknown Tune" } });
+    const miss = screen.getByTestId("lookup-miss");
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI/ }));
+    await waitFor(() => expect(miss).toHaveTextContent(/AI lookup isn't available/));
+    fireEvent.click(screen.getByRole("button", { name: "I know the notes" }));
+    expect(screen.getByTestId("sargam-step")).toBeInTheDocument();
+  });
+
   it("raaga card shows grammar and related songs", async () => {
     render(<MelodicFramework />);
     fireEvent.click(screen.getByText("Yaman"));

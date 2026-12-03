@@ -11,6 +11,8 @@ import { MOOD_TAGS, TIME_BUCKETS, shortlistRaagas, type MoodTag, type TimeBucket
 import { referenceSongs } from "@/lib/referenceSongs";
 import { DEFAULT_SA, SA_NOTES, droneSwara, pakadTokens, saNoteToHz, scaleTokens, type SaNote } from "@/lib/swaraAudio";
 import { ScalePlayer, isAudioSupported } from "@/lib/scalePlayer";
+import { parseSargam } from "@/lib/sargamParse";
+import { MIN_NOTES, matchSargam } from "@/lib/sargamMatch";
 
 export interface IdentifyResult {
   /** null = "Not sure". */
@@ -20,6 +22,10 @@ export interface IdentifyResult {
   /** Raagas whose scale or pakad the visitor actually played. */
   played: string[];
   saHz: number;
+  /** How the pick was made; absent = listen and compare. */
+  method?: "listen_compare" | "sargam";
+  /** Typed sargam, for sargam picks. */
+  sargam?: string;
 }
 
 type Playing = { raagaId: string; what: "scale" | "pakad" } | null;
@@ -33,16 +39,19 @@ export default function IdentifyStepper({
   raagas,
   songIndex,
   songTitle,
+  initialStep = "narrow",
   onPick,
   onClose,
 }: {
   raagas: Raaga[];
   songIndex: IndexedSong[];
   songTitle?: string;
+  /** Open straight on "type the sargam" when the visitor chose it. */
+  initialStep?: "narrow" | "sargam";
   onPick: (result: IdentifyResult) => void;
   onClose: () => void;
 }) {
-  const [step, setStep] = useState<"narrow" | "compare">("narrow");
+  const [step, setStep] = useState<"narrow" | "compare" | "sargam">(initialStep);
   const [time, setTime] = useState<TimeBucket | null>(null);
   const [moods, setMoods] = useState<MoodTag[]>([]);
   const [showAll, setShowAll] = useState(false);
@@ -50,6 +59,7 @@ export default function IdentifyStepper({
   const [droneOn, setDroneOn] = useState(false);
   const [playing, setPlaying] = useState<Playing>(null);
   const [openVideo, setOpenVideo] = useState<string | null>(null);
+  const [sargam, setSargam] = useState("");
   const played = useRef(new Set<string>());
   const droneString = useRef<string>("P");
   const player = useRef<ScalePlayer | null>(null);
@@ -61,6 +71,11 @@ export default function IdentifyStepper({
   const result = useMemo(() => shortlistRaagas(raagas, { time, moods }), [raagas, time, moods]);
   const shown = showAll ? raagas : result.raagas;
   const shownIds = new Set(shown.map(r => r.id));
+  const parsed = useMemo(() => parseSargam(sargam), [sargam]);
+  const sargamResult = useMemo(
+    () => (parsed.tokens.length >= MIN_NOTES ? matchSargam(raagas, parsed.tokens) : null),
+    [raagas, parsed],
+  );
 
   function getPlayer() {
     if (!player.current) player.current = new ScalePlayer();
@@ -105,14 +120,33 @@ export default function IdentifyStepper({
 
   function finish(raagaId: string | null) {
     player.current?.stop();
+    const viaSargam = step === "sargam";
     onPick({
       raagaId,
-      shortlist: shown.map(r => r.id),
+      shortlist: viaSargam ? (sargamResult?.top.map(m => m.raagaId) ?? []) : shown.map(r => r.id),
       filters: { time, moods },
       played: [...played.current],
       saHz: Math.round(saHz * 100) / 100,
+      ...(viaSargam ? { method: "sargam" as const, sargam: sargam.trim() } : {}),
     });
   }
+
+  const playButtons = (r: Raaga) => (
+    <div className="flex flex-wrap gap-1.5">
+      {(["scale", "pakad"] as const).map(what => {
+        const on = playing?.raagaId === r.id && playing.what === what;
+        return (
+          <button key={what} onClick={() => play(r, what)} disabled={!audioOk}
+            className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] disabled:opacity-40 ${
+              on ? "border-violet-500 text-violet-600 bg-violet-500/10" : "border-border hover:border-violet-400"}`}>
+            {on ? <Square className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            {what === "scale" ? "Scale" : "Pakad"}
+          </button>
+        );
+      })}
+      <span className="text-[10px] text-muted-foreground self-center font-mono truncate">{r.grammar.aarohan.join(" ")}</span>
+    </div>
+  );
 
   return (
     <div className="rounded-lg border border-violet-400/40 bg-background p-3 space-y-3" data-testid="identify-stepper">
@@ -124,6 +158,8 @@ export default function IdentifyStepper({
           <p className="text-[10px] text-muted-foreground mt-0.5">
             {step === "narrow"
               ? "Answer what you can, or skip. Then listen and pick the closest match."
+              : step === "sargam"
+              ? "Type the notes of the opening line. We'll suggest the closest raagas and show why."
               : `Listen to each scale, then pick the one that sounds most like ${songTitle?.trim() ? `“${songTitle.trim()}”` : "your song"}.`}
           </p>
         </div>
@@ -161,6 +197,9 @@ export default function IdentifyStepper({
               {time || moods.length ? `Compare ${result.raagas.length} raagas` : "Skip, compare all raagas"}
             </button>
           </div>
+          <button onClick={() => setStep("sargam")} className="w-full text-[11px] text-violet-600 hover:underline">
+            I know the notes: type the sargam
+          </button>
         </div>
       )}
 
@@ -267,6 +306,60 @@ export default function IdentifyStepper({
               Not sure, keep it unknown
             </button>
           </div>
+        </div>
+      )}
+      {step === "sargam" && (
+        <div className="space-y-2" data-testid="sargam-step">
+          <textarea value={sargam} onChange={e => setSargam(e.target.value)} rows={2} aria-label="Sargam"
+            placeholder="e.g. .N R G M D N S' or Ni Re Ga MA Dha Ni Sa'"
+            className="w-full px-2 py-1.5 rounded border border-border bg-background text-xs font-mono" />
+          <p className="text-[10px] text-muted-foreground">
+            Lowercase = komal (re, ga, dha, ni), MA or M = tivra Ma. Dot before = lower octave, ' after = upper. At least {MIN_NOTES} notes.
+          </p>
+          {parsed.unrecognised.length > 0 && (
+            <p className="text-[11px] text-rose-500">Didn't understand: {parsed.unrecognised.join(", ")}</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <button onClick={() => setStep("narrow")} className="text-violet-600 hover:underline">Back</button>
+          </div>
+          {!GRAMMAR_REVIEWED && sargamResult && (
+            <p className="text-[10px] text-amber-600 dark:text-amber-400">Draft notation: suggestions may change after musician review.</p>
+          )}
+          {sargamResult?.tooShort === false && (
+            <div className="space-y-2">
+              {sargamResult.top.map((m, i) => {
+                const r = raagas.find(x => x.id === m.raagaId)!;
+                const twin = sargamResult.sameScale.find(s => s.raagaId === m.raagaId || s.sameAs === m.raagaId);
+                const other = twin && raagas.find(x => x.id === (twin.raagaId === m.raagaId ? twin.sameAs : twin.raagaId));
+                return (
+                  <div key={m.raagaId} className="rounded-lg border border-border/60 p-2.5 space-y-1.5" data-testid={`sargam-${m.raagaId}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-semibold">
+                        {i < 3 ? `${i + 1}. ` : ""}{r.name} <span className="font-normal text-muted-foreground">{Math.round(m.score * 100)}% fit</span>
+                      </p>
+                      <button onClick={() => finish(r.id)}
+                        className="text-[10px] font-semibold px-2 py-1 rounded bg-violet-600 text-white hover:bg-violet-700 shrink-0">
+                        Sounds like this one
+                      </button>
+                    </div>
+                    <ul className="text-[11px] text-muted-foreground list-disc pl-4">
+                      {m.why.map(w => <li key={w}>{w}</li>)}
+                    </ul>
+                    {other && (
+                      <p className="text-[10px] text-muted-foreground">
+                        Same notes as {other.name}. Listen for {r.name}'s pakad: <span className="font-mono">{r.grammar.pakad[0]}</span>
+                      </p>
+                    )}
+                    {playButtons(r)}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <button onClick={() => finish(null)}
+            className="w-full py-2 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground">
+            Not sure, keep it unknown
+          </button>
         </div>
       )}
     </div>

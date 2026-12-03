@@ -39,3 +39,24 @@ describe("IdentifyStepper", () => {
     expect(screen.getByText(/can't play audio/)).toBeInTheDocument();
   });
 });
+
+describe("IdentifyStepper sargam", () => {
+  it("typed sargam shows ranked raagas with reasons; a pick is tagged sargam", () => {
+    const onPick = vi.fn();
+    render(<IdentifyStepper raagas={DEMO_RAAGAS} songIndex={[]} onPick={onPick} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /type the sargam/ }));
+    fireEvent.change(screen.getByLabelText("Sargam"), { target: { value: "S R G P D S' D P G R S .D" } });
+    const cards = screen.getAllByText("Sounds like this one");
+    expect(cards.length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByTestId("sargam-step").textContent).toMatch(/pakad|notes you typed/);
+    fireEvent.click(cards[0]);
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ method: "sargam", sargam: "S R G P D S' D P G R S .D" }));
+  });
+
+  it("flags notes it can't read", () => {
+    render(<IdentifyStepper raagas={DEMO_RAAGAS} songIndex={[]} onPick={() => {}} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /type the sargam/ }));
+    fireEvent.change(screen.getByLabelText("Sargam"), { target: { value: "S R x G" } });
+    expect(screen.getByText(/Didn't understand: x/)).toBeInTheDocument();
+  });
+});
