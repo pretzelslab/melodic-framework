@@ -1,6 +1,8 @@
 # Claude Code Instructions — melodic-framework
 
-- Never push unless the user's message says "push". Vercel auto-deploys on push to main.
+- Work on a feature branch per task. Pushing feature branches is allowed: Vercel builds a preview and GitHub Actions runs tests + build. Open a PR with the preview link.
+- Never push to, merge into, or rebase `main` unless the user's message says "push" (or they merge the PR). Vercel auto-deploys `main`.
+- Never run `supabase/*.sql`; the user runs it and the PR calls it out.
 - Stage files by name; no `git add -A` / `git add .`.
 - Interim commits carry `[skip ci]`; the final pre-push commit must not.
 - No file deletions or renames without the user's approval.
