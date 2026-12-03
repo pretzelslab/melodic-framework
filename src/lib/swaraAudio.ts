@@ -64,19 +64,39 @@ export interface ScheduledNote {
   duration: number;
 }
 
+/** Rest token: a pause of one note length (used between pakad phrases). */
+export const REST = "-";
+
 /**
- * Turn a list of swaras into timed notes. Unknown tokens are skipped.
- * The last note is held twice as long so phrases sound finished.
+ * Turn a list of swaras into timed notes. "-" is a one-note rest; other
+ * unknown tokens are skipped. The last note is held twice as long so
+ * phrases sound finished.
  */
 export function buildSchedule(tokens: string[], saHz: number, noteSec = 0.45): ScheduledNote[] {
-  const valid = tokens
-    .map(token => ({ token, hz: swaraToHz(token, saHz) }))
-    .filter((n): n is { token: string; hz: number } => n.hz !== null);
-  return valid.map((n, i) => ({
-    ...n,
-    start: i * noteSec,
-    duration: i === valid.length - 1 ? noteSec * 2 : noteSec * 0.95,
-  }));
+  const out: ScheduledNote[] = [];
+  let t = 0;
+  for (const token of tokens) {
+    if (token === REST) {
+      t += noteSec;
+      continue;
+    }
+    const hz = swaraToHz(token, saHz);
+    if (hz === null) continue;
+    out.push({ token, hz, start: t, duration: noteSec * 0.95 });
+    t += noteSec;
+  }
+  if (out.length) out[out.length - 1].duration = noteSec * 2;
+  return out;
+}
+
+/** Pakad phrases played one after another with a rest between. */
+export function pakadTokens(pakad: string[]): string[] {
+  return pakad.flatMap((p, i) => (i ? [REST, ...phraseTokens(p)] : phraseTokens(p)));
+}
+
+/** Aarohan then avarohan, with a rest at the top. */
+export function scaleTokens(g: Pick<RaagaGrammar, "aarohan" | "avarohan">): string[] {
+  return [...g.aarohan, REST, ...g.avarohan];
 }
 
 /** All swaras (octave ignored) a raaga uses, from aarohan + avarohan. */

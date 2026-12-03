@@ -1,5 +1,5 @@
 import { DEMO_RAAGAS } from "@/data/raagas";
-import { buildSchedule, droneSwara, parseSwara, phraseTokens, saNoteToHz, swaraToHz } from "./swaraAudio";
+import { buildSchedule, droneSwara, pakadTokens, parseSwara, phraseTokens, saNoteToHz, swaraToHz } from "./swaraAudio";
 
 describe("swaraAudio", () => {
   it("parses octave marks", () => {
@@ -29,6 +29,11 @@ describe("swaraAudio", () => {
     expect(s.map(n => n.token)).toEqual(["S", "R", "G"]);
     expect(s.map(n => n.start)).toEqual([0, 0.5, 1]);
     expect(s[2].duration).toBe(1);
+  });
+
+  it("treats '-' as a rest between phrases", () => {
+    const s = buildSchedule(pakadTokens(["S R", "G"]), 200, 0.5);
+    expect(s.map(n => [n.token, n.start])).toEqual([["S", 0], ["R", 0.5], ["G", 1.5]]);
   });
 
   it("every raaga's aarohan, avarohan and pakad are playable notation", () => {
