@@ -70,6 +70,15 @@ describe("MelodicFramework (standalone)", () => {
     await waitFor(() => expect(insert).toHaveBeenCalledWith(expect.objectContaining({ singer: "Unknown singer" })));
   });
 
+  it("title dropdown includes curated songs and fills raaga + movie", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "chaudhvin ka" } });
+    fireEvent.mouseDown(await screen.findByText("Chaudhvin Ka Chand Ho"));
+    expect(screen.getByDisplayValue("Chaudhvin Ka Chand")).toBeInTheDocument();
+    expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe("pahadi");
+  });
+
   it("admin login uses the Melodic password endpoint", async () => {
     (adminLogin as ReturnType<typeof vi.fn>).mockResolvedValue("ok");
     (adminCall as ReturnType<typeof vi.fn>).mockImplementation(async (b: { action: string }) =>

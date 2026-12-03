@@ -8,6 +8,8 @@ export interface IndexedSong {
   title: string;
   movie?: string;
   singer?: string;
+  composer?: string;
+  genre?: "Hindustani Classical" | "Film";
   raagaId: string;
   /** Where the song→raaga pairing came from. */
   source: "library" | "approved" | "curated";
@@ -118,4 +120,55 @@ export async function aiLookupRaaga(title: string, movie: string | undefined, ra
   } catch {
     return null;
   }
+}
+
+const SOURCE_RANK: Record<IndexedSong["source"], number> = { library: 0, approved: 1, curated: 2 };
+
+/** Autosuggest for the Add Song title box: matches title (spelling-tolerant,
+ *  prefix-friendly), movie or singer. One entry per song (title+movie), best
+ *  first; when the same song is in several sources, the richest record wins. */
+export function searchSongs(query: string, index: IndexedSong[], limit = 6): IndexedSong[] {
+  const q = normalizeTitle(query);
+  if (q.length < 2) return [];
+  const scored = new Map<string, { s: IndexedSong; score: number }>();
+  for (const s of index) {
+    const t = normalizeTitle(s.title);
+    let score = titleScore(query, s.title);
+    if (t.startsWith(q)) score = Math.max(score, 0.9);
+    else if (q.length >= 3 && t.includes(q)) score = Math.max(score, 0.75);
+    if (s.movie && q.length >= 3) {
+      const m = normalizeTitle(s.movie);
+      if (m === q || m.startsWith(q)) score = Math.max(score, 0.8);
+      else if (m.includes(q)) score = Math.max(score, 0.65);
+    }
+    if (s.singer && q.length >= 3 && normalizeTitle(s.singer).includes(q)) score = Math.max(score, 0.6);
+    if (score < MIN_CONFIDENCE) continue;
+    const key = `${t}|${normalizeTitle(s.movie || "")}`;
+    const prev = scored.get(key);
+    if (!prev || score > prev.score || (score === prev.score && SOURCE_RANK[s.source] < SOURCE_RANK[prev.s.source])) {
+      scored.set(key, { s, score });
+    }
+  }
+  return [...scored.values()]
+    .sort((a, b) => b.score - a.score || SOURCE_RANK[a.s.source] - SOURCE_RANK[b.s.source])
+    .slice(0, limit)
+    .map(x => x.s);
+}
+
+/** Best known song inside a YouTube video title ("Lag Jaa Gale | Lata Mangeshkar | Woh Kaun Thi"), or null. */
+export function matchVideoTitle(videoTitle: string, index: IndexedSong[]): IndexedSong | null {
+  let best: { s: IndexedSong; score: number } | null = null;
+  for (const s of index) {
+    const score = titleScore(videoTitle, s.title);
+    if (score >= 0.7 && (!best || score > best.score || (score === best.score && SOURCE_RANK[s.source] < SOURCE_RANK[best.s.source]))) {
+      best = { s, score };
+    }
+  }
+  return best?.s ?? null;
+}
+
+/** YouTube's auto-generated artist channels are "<Artist> - Topic"; other channels are usually labels. */
+export function singerFromChannel(channel: string): string {
+  const m = channel.match(/^(.+?)\s*-\s*Topic$/i);
+  return m ? m[1].trim() : "";
 }

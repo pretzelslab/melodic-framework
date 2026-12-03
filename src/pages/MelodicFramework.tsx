@@ -6,7 +6,7 @@ import { db } from "@/lib/supabase";
 import { adminCall, adminLogin, adminLogout } from "@/lib/adminApi";
 import { DEMO_RAAGAS, UNKNOWN_RAAGA_ID, type Song, type RaagaWithGrammar as Raaga } from "@/data/raagas";
 import { GRAMMAR_REVIEWED } from "@/data/grammar";
-import { lookupRaagaByTitle, aiLookupRaaga, type IndexedSong, type RaagaSuggestion } from "@/lib/titleLookup";
+import { lookupRaagaByTitle, aiLookupRaaga, searchSongs, matchVideoTitle, singerFromChannel, type IndexedSong, type RaagaSuggestion } from "@/lib/titleLookup";
 import { getRelatedSongs } from "@/lib/relatedSongs";
 
 const PORTFOLIO_URL = (import.meta.env.VITE_PORTFOLIO_URL as string) || "https://preetibuilds-33d6f6da.vercel.app/#projects";
@@ -268,10 +268,14 @@ const ALL_KNOWN_SONGS: Array<{ song: Song; raagaId: string; raagaName: string }>
 /** song→raaga index for title lookup: built-in library + admin-approved songs. */
 export function buildSongIndex(extraSongs: Record<string, Song[]>): IndexedSong[] {
   return [
-    ...ALL_KNOWN_SONGS.map(({ song, raagaId }) => ({ title: song.title, movie: song.movie, singer: song.singer, raagaId, source: "library" as const })),
+    ...ALL_KNOWN_SONGS.map(({ song, raagaId }) => ({ title: song.title, movie: song.movie, singer: song.singer, composer: song.composer, genre: song.genre, raagaId, source: "library" as const })),
     ...Object.entries(extraSongs).flatMap(([raagaId, songs]) =>
-      songs.map(s => ({ title: s.title, movie: s.movie, singer: s.singer, raagaId, source: "approved" as const }))),
-    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
+      songs.map(s => ({
+        title: s.title, movie: s.movie,
+        singer: s.singer === UNKNOWN_SINGER ? undefined : s.singer,
+        composer: s.composer || undefined, genre: s.genre, raagaId, source: "approved" as const,
+      }))),
+    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, genre: "Film" as const, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
   ];
 }
 
@@ -305,7 +309,7 @@ function AddSongForm({
   const [ytResults, setYtResults] = useState<YtResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [pickedVideo, setPickedVideo] = useState<YtResult | null>(null);
-  const [suggestions, setSuggestions] = useState<typeof ALL_KNOWN_SONGS>([]);
+  const [suggestions, setSuggestions] = useState<IndexedSong[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -371,14 +375,9 @@ function AddSongForm({
 
   function handleTitleChange(val: string) {
     setTitle(val);
-    // Library autosuggest
+    // Autosuggest over library + approved + curated songs (title, movie or singer)
     if (val.length >= 2) {
-      const q = val.toLowerCase();
-      const matches = ALL_KNOWN_SONGS.filter(({ song }) =>
-        song.title.toLowerCase().includes(q) ||
-        song.singer.toLowerCase().includes(q) ||
-        (song.movie?.toLowerCase().includes(q))
-      ).slice(0, 5);
+      const matches = searchSongs(val, songIndex);
       setSuggestions(matches);
       setShowSuggestions(matches.length > 0);
     } else {
@@ -396,40 +395,39 @@ function AddSongForm({
     }
   }
 
-  function pickSuggestion(item: typeof ALL_KNOWN_SONGS[0]) {
-    setTitle(item.song.title);
-    setSinger(item.song.singer);
-    setMovie(item.song.movie || "");
-    setComposer(item.song.composer);
-    setGenre(item.song.genre);
-    if (!defaultRaagaId) setRaaagaId(item.raagaId);
+  /** Fill whatever the known record has; never blank out what the visitor already typed. */
+  function fillFrom(s: IndexedSong, opts: { overwriteRaaga: boolean }) {
+    if (s.singer) setSinger(s.singer);
+    if (s.movie) setMovie(s.movie);
+    if (s.composer) setComposer(s.composer);
+    if (s.genre) setGenre(s.genre);
+    if (!defaultRaagaId && opts.overwriteRaaga) setRaaagaId(s.raagaId);
+  }
+
+  function pickSuggestion(item: IndexedSong) {
+    setTitle(item.title);
+    fillFrom(item, { overwriteRaaga: true });
     setShowSuggestions(false);
     setYtResults([]);
     if (ytDebounce.current) clearTimeout(ytDebounce.current);
     // Auto-search YouTube for the picked song
-    runYTSearch([item.song.title, item.song.singer, item.song.movie].filter(Boolean).join(" "));
+    runYTSearch([item.title, item.singer, item.movie].filter(Boolean).join(" "));
   }
 
   function pickResult(r: YtResult) {
     setPickedVideo(r);
     hasPickedRef.current = true;
     setYtResults([]);
-    setTitle(r.title);
-    const q = r.title.toLowerCase();
-    const match = ALL_KNOWN_SONGS.find(({ song }) =>
-      q.includes(song.title.toLowerCase()) || song.title.toLowerCase().includes(q.split(" ")[0])
-    );
+    const match = matchVideoTitle(r.title, songIndex);
     if (match) {
-      setSinger(match.song.singer);
-      setMovie(match.song.movie || "");
-      setComposer(match.song.composer);
-      setGenre(match.song.genre);
-      if (!defaultRaagaId && !raaagaId) setRaaagaId(match.raagaId);
+      // Known song: clean title from our record, not the noisy video title
+      setTitle(match.title);
+      fillFrom(match, { overwriteRaaga: !raaagaId });
     } else {
-      // Unknown song — use channel as singer hint; leave movie/composer for user to fill
-      setSinger(r.channel);
-      setMovie("");
-      setComposer("");
+      // Unknown song: keep the video title; singer only from "<Artist> - Topic" channels (others are usually labels)
+      setTitle(r.title);
+      const hint = singerFromChannel(r.channel);
+      if (hint && !singer.trim()) setSinger(hint);
     }
   }
 
@@ -530,14 +528,17 @@ function AddSongForm({
         />
         {showSuggestions && (
           <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-background border border-violet-400/40 rounded-lg shadow-lg overflow-hidden">
-            {suggestions.map(({ song, raagaId, raagaName }) => (
+            {suggestions.map(sg => (
               <button
-                key={song.id}
-                onMouseDown={() => pickSuggestion({ song, raagaId, raagaName })}
+                key={`${sg.source}-${sg.title}-${sg.movie ?? ""}`}
+                onMouseDown={() => pickSuggestion(sg)}
                 className="w-full text-left px-3 py-2 hover:bg-violet-500/10 transition-colors border-b border-border/30 last:border-0"
               >
-                <p className="text-xs font-medium text-foreground">{song.title}</p>
-                <p className="text-[10px] text-muted-foreground">{song.singer}{song.movie ? ` · ${song.movie}` : ""} · <span className="text-violet-500">{raagaName}</span></p>
+                <p className="text-xs font-medium text-foreground">{sg.title}</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {[sg.singer, sg.movie].filter(Boolean).join(" · ")}{sg.singer || sg.movie ? " · " : ""}
+                  <span className="text-violet-500">{raagas.find(x => x.id === sg.raagaId)?.name ?? sg.raagaId}</span>
+                </p>
               </button>
             ))}
           </div>
