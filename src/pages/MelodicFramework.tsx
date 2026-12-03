@@ -8,6 +8,8 @@ import { DEMO_RAAGAS, UNKNOWN_RAAGA_ID, type Song, type RaagaWithGrammar as Raag
 import { GRAMMAR_REVIEWED } from "@/data/grammar";
 import { lookupRaagaByTitle, aiLookupRaaga, searchSongs, matchVideoTitle, singerFromChannel, type IndexedSong, type RaagaSuggestion } from "@/lib/titleLookup";
 import { getRelatedSongs } from "@/lib/relatedSongs";
+import IdentifyStepper, { type IdentifyResult } from "@/components/IdentifyStepper";
+import { saveJudgment, toJudgmentRow } from "@/lib/judgments";
 
 const PORTFOLIO_URL = (import.meta.env.VITE_PORTFOLIO_URL as string) || "https://preetibuilds-33d6f6da.vercel.app/#projects";
 
@@ -275,7 +277,7 @@ export function buildSongIndex(extraSongs: Record<string, Song[]>): IndexedSong[
         singer: s.singer === UNKNOWN_SINGER ? undefined : s.singer,
         composer: s.composer || undefined, genre: s.genre, raagaId, source: "approved" as const,
       }))),
-    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, genre: "Film" as const, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
+    ...CURATED_SONGS.map(c => ({ title: c.title, movie: c.movie, composer: c.composer, genre: "Film" as const, raagaId: c.raagaId, source: "curated" as const, sourceUrl: SOURCES[c.sourceKey].url })),
   ];
 }
 
@@ -319,6 +321,14 @@ function AddSongForm({
   const [aiSuggestion, setAiSuggestion] = useState<RaagaSuggestion | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showIdentify, setShowIdentify] = useState(false);
+  const [judgment, setJudgment] = useState<IdentifyResult | null>(null);
+
+  function handleIdentified(r: IdentifyResult) {
+    setJudgment(r);
+    setRaaagaId(r.raagaId ?? UNKNOWN_RAAGA_ID);
+    setShowIdentify(false);
+  }
 
   // Layer 1 (title lookup). Suggests only; never overrides a raaga the user picked.
   const raagaSuggestions = useMemo(() => {
@@ -464,6 +474,9 @@ function AddSongForm({
       setSubmitError("Couldn't save the song. Please try again.");
       return;
     }
+    if (judgment) {
+      void saveJudgment(toJudgmentRow(judgment, { title, movie, submittedRaagaId: raaagaId }));
+    }
     // Also show locally immediately for the submitter (unless raaga unknown)
     if (raaagaId !== UNKNOWN_RAAGA_ID) onAdd(raaagaId, song);
     setSubmitting(false);
@@ -508,8 +521,23 @@ function AddSongForm({
             <option value={UNKNOWN_RAAGA_ID}>I don't know the raaga</option>
             {raagas.map(r => <option key={r.id} value={r.id}>{r.name} ({r.hindiName})</option>)}
           </select>
-          {raaagaId === UNKNOWN_RAAGA_ID && (
+          {raaagaId === UNKNOWN_RAAGA_ID && !showIdentify && (
             <p className="text-[10px] text-muted-foreground mt-1">No problem. Admin will identify it before it goes live.</p>
+          )}
+          {judgment?.raagaId && judgment.raagaId === raaagaId && (
+            <p className="text-[10px] text-violet-600 mt-1">Picked by listening. Admin confirms before it goes live.</p>
+          )}
+          {(!raaagaId || raaagaId === UNKNOWN_RAAGA_ID) && !showIdentify && (
+            <button onClick={() => setShowIdentify(true)}
+              className="mt-1.5 text-[11px] font-semibold text-violet-600 hover:text-violet-700 underline-offset-2 hover:underline">
+              Help me find the raaga (listen and compare)
+            </button>
+          )}
+          {showIdentify && (
+            <div className="mt-2">
+              <IdentifyStepper raagas={raagas} songIndex={songIndex} songTitle={title}
+                onPick={handleIdentified} onClose={() => setShowIdentify(false)} />
+            </div>
           )}
         </div>
       )}

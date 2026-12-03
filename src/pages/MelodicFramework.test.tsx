@@ -79,6 +79,22 @@ describe("MelodicFramework (standalone)", () => {
     expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe("pahadi");
   });
 
+  it("listen and compare: pick sets the raaga and the judgment is saved on submit", async () => {
+    render(<MelodicFramework />);
+    fireEvent.click(screen.getByText("Add a song to any raaga"));
+    fireEvent.change(screen.getByPlaceholderText(/Start typing/), { target: { value: "Some New Song" } });
+    fireEvent.click(screen.getByRole("button", { name: /Help me find the raaga/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip, compare all/ }));
+    fireEvent.click(screen.getByTestId("compare-yaman").querySelector("button")!);
+    expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe("yaman");
+    expect(screen.getByText(/Picked by listening/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Add to Yaman/ }));
+    await waitFor(() => expect(db.from).toHaveBeenCalledWith("melodic_judgments"));
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      identify_method: "listen_compare", chosen_raaga_id: "yaman", submitted_raaga_id: "yaman", song_title: "Some New Song",
+    }));
+  });
+
   it("admin login uses the Melodic password endpoint", async () => {
     (adminLogin as ReturnType<typeof vi.fn>).mockResolvedValue("ok");
     (adminCall as ReturnType<typeof vi.fn>).mockImplementation(async (b: { action: string }) =>
